@@ -103,8 +103,6 @@ class ModelLocalisationCurrency extends Model {
 
 	public function updateCurrencies($force = false) {
 		if (extension_loaded('curl')) {
-			$data = array();
-
 			if ($force) {
 				$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "currency WHERE code != '" . $this->db->escape($this->config->get('config_currency')) . "'");
 			} else {
@@ -115,24 +113,20 @@ class ModelLocalisationCurrency extends Model {
 				return;
 			}
 
-			foreach ($query->rows as $result) {
-				$data[] = $this->config->get('config_currency') . $result['code'] . '=X';
-			}
-
 			$curl = curl_init();
 
-			curl_setopt($curl, CURLOPT_URL, 'http://download.finance.yahoo.com/d/quotes.csv?s=' . implode(',', $data) . '&f=sl1&e=.csv');
+			curl_setopt($curl, CURLOPT_URL, 'https://allratestoday.com/api/compat/exchangerate-host/latest?base=' . urlencode($this->config->get('config_currency')));
 			curl_setopt($curl, CURLOPT_RETURNTRANSFER, 1);
 
 			$content = curl_exec($curl);
 
 			curl_close($curl);
 
-			$lines = explode("\n", trim($content));
+			$response = json_decode($content, true);
 
-			foreach ($lines as $line) {
-				$currency = utf8_substr($line, 4, 3);
-				$value = utf8_substr($line, 11, 6);
+			foreach ($query->rows as $result) {
+				$currency = $result['code'];
+				$value = isset($response['rates'][$currency]) ? $response['rates'][$currency] : 0;
 
 				if ((float)$value) {
 					$this->db->query("UPDATE " . DB_PREFIX . "currency SET value = '" . (float)$value . "', date_modified = '" .  $this->db->escape(date('Y-m-d H:i:s')) . "' WHERE code = '" . $this->db->escape($currency) . "'");
